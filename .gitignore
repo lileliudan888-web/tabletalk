@@ -1,0 +1,6 @@
+node_modules/
+.env
+data/
+*.log
+tests/test-results.json
+.DS_Store

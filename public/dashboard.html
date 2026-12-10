@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TableTalk — Staff Dashboard</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 32px auto; padding: 0 16px; color: #1a1a1a; }
+  h1 { font-size: 24px; } h2 { font-size: 18px; margin-top: 32px; }
+  .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+  .table { border: 1px solid #ccc; border-radius: 8px; padding: 10px; }
+  .table.free { background: #e8f5e9; } .table.busy { background: #fce8e6; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border-bottom: 1px solid #ddd; padding: 8px; text-align: left; font-size: 14px; }
+  .muted { color: #666; font-size: 13px; }
+  input[type=date] { padding: 6px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>TableTalk — Staff Dashboard</h1>
+<p class="muted">Today's book, table map, and waitlist. Refreshes every 15 seconds.</p>
+<label>Date: <input type="date" id="date"></label>
+<h2>Tables</h2>
+<div class="tables" id="tables"></div>
+<h2>Reservations</h2>
+<table><thead><tr><th>Time</th><th>Name</th><th>Party</th><th>Table</th><th>Code</th><th>Status</th><th>Notes</th></tr></thead><tbody id="reservations"></tbody></table>
+<h2>Waitlist</h2>
+<table><thead><tr><th>Name</th><th>Phone</th><th>Party</th><th>Time</th><th>Status</th><th></th></tr></thead><tbody id="waitlist"></tbody></table>
+<script>
+const dateInput = document.getElementById('date');
+dateInput.valueAsDate = new Date();
+async function load() {
+  const date = dateInput.value;
+  const [t, r, w] = await Promise.all([
+    fetch('/api/tables?date=' + date).then(x => x.json()),
+    fetch('/api/reservations?date=' + date).then(x => x.json()),
+    fetch('/api/waitlist?date=' + date).then(x => x.json()),
+  ]);
+  const busyAt = (tableId) => r.reservations.find(x => x.table_id === tableId && x.status === 'confirmed');
+  document.getElementById('tables').innerHTML = t.tables.map(tb => {
+    const b = busyAt(tb.id);
+    return `<div class="table ${b ? 'busy' : 'free'}"><b>${tb.name}</b> · ${tb.seats} seats<br>${b ? 'Booked ' + b.time + ' — ' + b.name : 'Free'}</div>`;
+  }).join('');
+  document.getElementById('reservations').innerHTML = r.reservations.map(x =>
+    `<tr><td>${x.time}</td><td>${x.name}</td><td>${x.party_size}</td><td>${x.table}</td><td>${x.code || ''}</td><td>${x.status}</td><td>${(x.occasion || '') + ' ' + (x.notes || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No reservations yet.</td></tr>';
+  document.getElementById('waitlist').innerHTML = w.waitlist.map(x =>
+    `<tr><td>${x.name}</td><td>${x.phone}</td><td>${x.party_size}</td><td>${x.time}</td><td>${x.status}</td><td><button onclick="callBack(${x.id})">Call back</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">Waitlist is empty.</td></tr>';
+}
+async function callBack(id) {
+  const res = await fetch('/api/waitlist/' + id + '/call', { method: 'POST' });
+  const data = await res.json();
+  alert(data.ok ? 'Calling them now.' : ('Could not call: ' + (data.reason || 'unknown')));
+  load();
+}
+dateInput.addEventListener('change', load);
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>
